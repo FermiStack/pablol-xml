@@ -1,0 +1,98 @@
+name: Manage linked branch when issue is opened or deleted
+
+on:
+  issues:
+    types: [opened, deleted]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  create-branch:
+    if: github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create branch and link to issue
+        id: create
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issueId = context.payload.issue.node_id;
+            const repoId = context.payload.repository.node_id;
+            const branchName = `ISSUE-${context.issue.number}`;
+
+            try {
+              await github.rest.git.getRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `heads/${branchName}`
+              });
+              console.log(`Branch ${branchName} already exists.`);
+              return;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+
+            const repo = await github.rest.repos.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo
+            });
+            const ref = await github.rest.git.getRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: `heads/${repo.data.default_branch}`
+            });
+
+            await github.graphql(`
+              mutation($repoId: ID!, $issueId: ID!, $branchName: String!, $oid: GitObjectID!) {
+                createLinkedBranch(input: {
+                  repositoryId: $repoId,
+                  issueId: $issueId,
+                  name: $branchName,
+                  oid: $oid
+                }) {
+                  linkedBranch {
+                    id
+                  }
+                }
+              }
+            `, {
+              repoId: repoId,
+              issueId: issueId,
+              branchName: branchName,
+              oid: ref.data.object.sha
+            });
+
+  delete-branch:
+    if: github.event.action == 'deleted'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete branch ISSUE-${{ github.event.issue.number }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branchName = `ISSUE-${context.issue.number}`;
+
+            try {
+              await github.rest.git.deleteRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `heads/${branchName}`
+              });
+              console.log(`Branch ${branchName} deleted.`);
+            } catch (error) {
+              try {
+                await github.rest.git.getRef({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: `heads/${branchName}`
+                });
+              } catch (refError) {
+                if (refError.status === 404) {
+                  console.log(`Branch ${branchName} is already absent.`);
+                  return;
+                }
+              }
+              throw error;
+            }
