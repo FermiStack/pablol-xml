@@ -155,7 +155,7 @@ class Pablol.XML.XMLReader:
     ):
         assign h-noderef-aux = _GetHandleByPath(ds-path-par).
 
-        return h-noderef-aux:num-children.
+        return int(truncate(h-noderef-aux:num-children / 2, 0)).
     end method.
 
     method public character GetCharacter(
@@ -357,10 +357,10 @@ class Pablol.XML.XMLReader:
 
             if nr-int-value-aux <> ?
             then do:
-                if nr-int-value-aux < 1 or nr-int-value-aux > h-node-aux:num-children
+                if nr-int-value-aux < 1 or nr-int-value-aux > int(truncate(h-node-aux:num-children / 2, 0))
                 then undo, throw new AppError("Path not found: " + ds-path-par, -1).
 
-                h-node-aux:get-child(h-node-aux, nr-int-value-aux).
+                h-node-aux:get-child(h-node-aux, nr-int-value-aux * 2).
                 assign lg-found-aux  = (i-segment-aux = nr-entries-aux).
                 next.
             end.
